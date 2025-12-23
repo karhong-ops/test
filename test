@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Avoider</title>
+  <style>
+    canvas { background: #111; display: block; margin: 20px auto; border: 2px solid #444; }
+    body { font-family: system-ui, sans-serif; color: #ddd; text-align: center; background: #0a0a0a; }
+  </style>
+</head>
+<body>
+  <h1>Avoider</h1>
+  <p>Use arrow keys or WASD. Don’t get hit. Survive 30 seconds.</p>
+  <canvas id="game" width="640" height="400"></canvas>
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    // Game state
+    const player = { x: 80, y: 200, r: 12, speed: 2.6 };
+    const enemies = [];
+    let keys = {};
+    let time = 0;
+    let gameOver = false;
+    let start = performance.now();
+
+    // Helpers
+    function rand(min, max) { return Math.random() * (max - min) + min; }
+    function spawnEnemy() {
+      const side = Math.floor(rand(0, 4)); // 0 top, 1 right, 2 bottom, 3 left
+      const speed = rand(1.2, 2.2);
+      let x, y, vx, vy;
+      if (side === 0) { x = rand(0, canvas.width); y = -10; vx = rand(-1, 1); vy = speed; }
+      else if (side === 2) { x = rand(0, canvas.width); y = canvas.height + 10; vx = rand(-1, 1); vy = -speed; }
+      else if (side === 1) { x = canvas.width + 10; y = rand(0, canvas.height); vx = -speed; vy = rand(-1, 1); }
+      else { x = -10; y = rand(0, canvas.height); vx = speed; vy = rand(-1, 1); }
+      enemies.push({ x, y, r: rand(8, 16), vx, vy });
+    }
+
+    // Input
+    addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+    addEventListener('keyup',   e => keys[e.key.toLowerCase()] = false);
+
+    // Update
+    function update(dt) {
+      if (gameOver) return;
+
+      // Player movement
+      const up = keys['arrowup'] || keys['w'];
+      const down = keys['arrowdown'] || keys['s'];
+      const left = keys['arrowleft'] || keys['a'];
+      const right = keys['arrowright'] || keys['d'];
+
+      let dx = 0, dy = 0;
+      if (up) dy -= 1;
+      if (down) dy += 1;
+      if (left) dx -= 1;
+      if (right) dx += 1;
+
+      if (dx || dy) {
+        const len = Math.hypot(dx, dy);
+        dx /= len; dy /= len;
+        player.x += dx * player.speed * dt;
+        player.y += dy * player.speed * dt;
+      }
+
+      // Clamp to canvas
+      player.x = Math.max(player.r, Math.min(canvas.width - player.r, player.x));
+      player.y = Math.max(player.r, Math.min(canvas.height - player.r, player.y));
+
+      // Spawn enemies with increasing rate
+      time += dt;
+      if (Math.random() < Math.min(0.02 + time * 0.0005, 0.08)) spawnEnemy();
+
+      // Move enemies and check collision
+      for (const e of enemies) {
+        e.x += e.vx * 60 * dt;
+        e.y += e.vy * 60 * dt;
+        const dist = Math.hypot(e.x - player.x, e.y - player.y);
+        if (dist < e.r + player.r) gameOver = true;
+      }
+    }
+
+    // Draw
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Background grid
+      ctx.strokeStyle = '#222';
+      for (let x = 0; x < canvas.width; x += 32) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += 32) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+      }
+
+      // Player
+      ctx.fillStyle = '#4fc3f7';
+      ctx.beginPath(); ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2); ctx.fill();
+
+      // Enemies
+      ctx.fillStyle = '#ef5350';
+      for (const e of enemies) {
+        ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // UI
+      const elapsed = (performance.now() - start) / 1000;
+      ctx.fillStyle = '#ddd';
+      ctx.font = '16px system-ui';
+      ctx.fillText(`Time: ${elapsed.toFixed(1)}s`, 12, 22);
+
+      if (gameOver) {
+        ctx.fillStyle = '#fff';
+        ctx.font = '24px system-ui';
+        ctx.fillText('Game Over', canvas.width / 2 - 70, canvas.height / 2);
+        ctx.font = '16px system-ui';
+        ctx.fillText('Press R to restart', canvas.width / 2 - 80, canvas.height / 2 + 26);
+      }
+    }
+
+    // Restart
+    addEventListener('keydown', e => {
+      if (gameOver && e.key.toLowerCase() === 'r') {
+        enemies.length = 0;
+        player.x = 80; player.y = 200;
+        gameOver = false;
+        start = performance.now();
+        time = 0;
+      }
+    });
+
+    // Main loop
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min((now - last) / 16.67, 3); // normalize to ~60 FPS
+      last = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+    loop(performance.now());
+  </script>
+</body>
+</html>
